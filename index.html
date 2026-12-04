@@ -97,6 +97,22 @@ ul.drop>.card:first-child{border-top:1px solid var(--line)}
 .delta.up{color:var(--ok)}.delta.down{color:var(--over)}.delta.new{color:var(--wine)}
 @media (prefers-color-scheme: dark){.delta.new{color:var(--cream)}}
 .addrow{display:flex;gap:18px;flex-wrap:wrap;padding:6px 18px}
+/* BPM / click */
+.bpm{flex:none;font-family:var(--mono);font-size:12px;font-weight:700;padding:6px 8px;border:1px solid var(--line);color:var(--ink);font-variant-numeric:tabular-nums;min-width:58px;text-align:center}
+.bpm.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bpm.beat{background:var(--cream);color:#202020;border-color:var(--cream)}
+#clickBar{position:fixed;left:0;right:0;bottom:calc(var(--tab-h) + var(--safe-b));background:var(--ink);color:var(--bg);display:none;align-items:center;gap:6px;padding:8px 10px 8px 16px;z-index:60}
+#clickBar.on{display:flex}
+#clickBar .dots{display:flex;gap:5px}
+#clickBar .dots i{width:8px;height:8px;border:1px solid var(--bg);display:block}
+#clickBar .dots i.hit{background:var(--cream);border-color:var(--cream)}
+#clickBar .ttl{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clickBar .ttl b{font-size:18px;font-variant-numeric:tabular-nums;margin-right:6px}
+#clickBar button{color:var(--bg);width:40px;height:40px;font-size:18px;border:1px solid rgba(127,127,127,.5)}
+@media (min-width:900px){#clickBar{bottom:0}}
+.tapbox{display:flex;gap:10px;margin-top:10px}
+.tapbox .btn{padding:16px 8px}
+#tapBtn{flex:2;font-size:15px;letter-spacing:.2em}
 #trash{position:fixed;left:16px;right:16px;bottom:calc(14px + var(--safe-b));background:var(--over);color:#fff;padding:18px;text-align:center;font-weight:700;letter-spacing:.1em;display:none;z-index:999}
 #trash.on{display:block}#trash.hot{outline:3px solid var(--ink)}
 
@@ -182,6 +198,8 @@ pre.export{white-space:pre-wrap;margin:0 20px;padding:14px;border:1px solid var(
 #stage .ctrl{display:flex;border-top:1px solid #3a3936}
 #stage .ctrl button{flex:1;padding:22px;font-size:15px;color:#f2f0ea;letter-spacing:.15em}
 #stage .ctrl button+button{border-left:1px solid #3a3936}
+#stage #stBpm{flex:0 0 30%;color:#faebb4;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:0}
+#stage #stBpm.on{background:#faebb4;color:#202020}
 
 @media print{
   html,body{background:#fff;color:#000;overflow:visible;height:auto}
@@ -235,6 +253,8 @@ pre.export{white-space:pre-wrap;margin:0 20px;padding:14px;border:1px solid var(
     <button data-tab="stage">STAGE</button>
   </nav>
 </div>
+<div id="clickBar"><div class="dots"><i></i><i></i><i></i><i></i></div><div class="ttl" id="cbTtl"></div>
+  <button id="cbMinus" aria-label="テンポを下げる">−</button><button id="cbPlus" aria-label="テンポを上げる">+</button><button id="cbStop" aria-label="止める">■</button></div>
 <div id="trash">ここで離すと削除</div>
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
@@ -309,6 +329,7 @@ function render() {
   $('#tabCnt').textContent = songCount(set) ? songCount(set) : '';
   renderSummary(set); renderBoard(set); renderLib(set);
   if ($('#stage').classList.contains('on')) renderStage();
+  updateClickUI();
 }
 function renderSummary(set) {
   const total = setTotal(set);
@@ -334,7 +355,7 @@ function cardHTML(it, num, start, delta) {
   const bits = [];
   if (start != null) bits.push('@' + fmt(start));
   const d = itemDur(it); if (d) bits.push(fmt(d) + (isSong && !songDurKnown(it.songId) && it.dur == null ? '?' : ''));
-  if (meta.bpm) bits.push(meta.bpm + 'bpm'); if (meta.key) bits.push(esc(meta.key));
+  if (meta.key) bits.push('Key ' + esc(meta.key));
   if (isSong && rel) bits.push(esc(rel.name));
   if (isSong && it.segue) bits.push('<span class="segue">SEGUE ↓</span>');
   const cls = isSong ? 'card' : 'card block' + (it.kind === 'encore' ? ' encore' : '');
@@ -347,8 +368,10 @@ function cardHTML(it, num, start, delta) {
     <div class="body"><div class="t">${esc(itemTitle(it))}${s && s.sub ? `<span class="sub">${esc(s.sub)}</span>` : ''}</div>
       <div class="m">${num ? '<span class="chip" style="display:inline-block;margin:0 6px 1px 0;width:6px;height:6px"></span>' : ''}${bits.join(' · ')}</div>
       ${it.note ? `<div class="note">${esc(it.note)}</div>` : ''}</div>
-    ${dl}<span class="handle" aria-label="ドラッグで移動">⠿</span></li>`;
+    ${dl}${bpmPill(it.songId)}<span class="handle" aria-label="ドラッグで移動">⠿</span></li>`;
 }
+function bpmPill(id) { const b = +(state.meta[id] || {}).bpm; if (!b) return '';
+  return `<button class="bpm ${click.songId === id ? 'on' : ''}" data-bpm="${id}" aria-label="クリックを鳴らす">♩${b}</button>`; }
 function renderBoard(set) {
   const nums = numbering(set.items);
   const cmp = set.cmp && state.sets.find(s => s.id === set.cmp);
@@ -385,13 +408,13 @@ function renderLib(set) {
   $('#library').innerHTML = list.map(s => {
     const rel = RELS[s.rel]; const m = state.meta[s.id] || {};
     const bits = [fmt(songDur(s.id)) + (songDurKnown(s.id) ? '' : '?'), esc(rel.name)];
-    if (m.bpm) bits.push(m.bpm + 'bpm'); if (m.key) bits.push(esc(m.key));
+    if (m.key) bits.push('Key ' + esc(m.key));
     const tag = inSet.has(s.id) ? '<span class="tag">IN</span>' : used.has(s.id) ? '<span class="tag">BENCH</span>' : '';
     return `<li class="card ${inSet.has(s.id) ? 'used' : ''}" data-song="${s.id}" style="--c:${rel.color}">
       <span class="handle" aria-label="ドラッグでセトリへ">⠿</span><span class="chip"></span>
       <div class="body" data-info="${s.id}"><div class="t">${esc(s.title)}${tag}</div><div class="m">${s.sub ? esc(s.sub) + ' · ' : ''}${bits.join(' · ')}</div>
       ${m.memo ? `<div class="note">${esc(m.memo)}</div>` : ''}</div>
-      <div class="act"><button data-addsong="${s.id}" data-to="bench">保留</button><button class="add" data-addsong="${s.id}" data-to="items" aria-label="セトリに追加">+</button></div></li>`;
+      ${bpmPill(s.id)}<div class="act"><button data-addsong="${s.id}" data-to="bench">保留</button><button class="add" data-addsong="${s.id}" data-to="items" aria-label="セトリに追加">+</button></div></li>`;
   }).join('') || '<li style="padding:24px 18px;color:var(--faint);list-style:none">該当する曲がありません</li>';
 }
 
@@ -517,11 +540,27 @@ function editSong(id) {
     <div class="two"><div><label class="f label">Live time</label><input id="gDur" inputmode="decimal" placeholder="${s.dur ? fmt(s.dur) : '未設定'}" value="${m.dur ? fmt(m.dur) : ''}"></div>
       <div><label class="f label">BPM</label><input id="gBpm" inputmode="numeric" value="${esc(m.bpm || '')}"></div>
       <div><label class="f label">Key</label><input id="gKey" value="${esc(m.key || '')}" placeholder="Fm"></div></div>
+    <div class="tapbox"><button class="btn" id="tapBtn">TAP</button><button class="btn" id="gPlay">♩ 鳴らす</button></div>
+    <div class="sub" style="padding:6px 0 0;margin:0" id="tapInfo">TAP を曲に合わせて4回以上叩くとBPMが入ります</div>
     <label class="f label">Memo</label><textarea id="gMemo" placeholder="アレンジ・担当・機材など">${esc(m.memo || '')}</textarea>
     <label class="toggle"><input type="checkbox" id="gHide" ${state.hidden[id] ? 'checked' : ''}> SONGSで非表示にする</label>
     </div>
     <div class="btns">${custom ? '<button class="btn danger" id="gDel" style="flex:0 0 30%">削除</button>' : '<button class="btn" id="gCancel" style="flex:0 0 30%">閉じる</button>'}<button class="btn primary" id="gSave">保存</button></div>`, sh => {
     const c = sh.querySelector('#gCancel'); if (c) c.onclick = closeSheet;
+    let taps = [];
+    sh.querySelector('#tapBtn').addEventListener('pointerdown', e => {
+      e.preventDefault(); const now = performance.now();
+      if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+      taps.push(now); if (taps.length > 8) taps.shift();
+      if (taps.length >= 2) {
+        const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); const bpm = Math.round(60000 / iv);
+        sh.querySelector('#gBpm').value = bpm; sh.querySelector('#tapInfo').textContent = `${taps.length} taps → ♩${bpm}`;
+      }
+    });
+    sh.querySelector('#gPlay').onclick = () => {
+      const b = +sh.querySelector('#gBpm').value; if (!b) { toast('BPMを入力してください'); return; }
+      if (click.songId === id && click.bpm === b) stopClick(); else startClick(id, b);
+    };
     sh.querySelector('#gSave').onclick = () => { mutate(() => {
       state.meta[id] = { dur: parseDur(sh.querySelector('#gDur').value), bpm: sh.querySelector('#gBpm').value.trim(), key: sh.querySelector('#gKey').value.trim(), memo: sh.querySelector('#gMemo').value.trim() };
       if (sh.querySelector('#gHide').checked) state.hidden[id] = 1; else delete state.hidden[id];
@@ -656,6 +695,62 @@ async function menuAction(m) {
 }
 const mi2 = (id, label, on) => `<button class="mi ${on ? 'cur' : ''}" data-c="${id}"><span>${label}</span></button>`;
 
+// ---------- metronome（Web Audio。先読みスケジューリングで正確に鳴らす） ----------
+const click = { ctx: null, songId: null, bpm: 0, next: 0, beat: 0, timer: null };
+function audioCtx() {
+  if (!click.ctx) {
+    // iPhoneのマナーモードでも鳴るように（iOS 17+）
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    click.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (click.ctx.state === 'suspended') click.ctx.resume();
+  return click.ctx;
+}
+function blip(ctx, t, accent) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'square'; o.frequency.value = accent ? 1760 : 1175;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.06);
+}
+function scheduler() {
+  const ctx = click.ctx;
+  while (click.next < ctx.currentTime + 0.12) {
+    const b = click.beat % 4, t = click.next;
+    blip(ctx, t, b === 0);
+    setTimeout(() => flashBeat(b), Math.max(0, (t - ctx.currentTime) * 1000));
+    click.next += 60 / click.bpm; click.beat++;
+  }
+}
+function flashBeat(b) {
+  if (!click.songId) return;
+  document.querySelectorAll('#clickBar .dots i').forEach((d, i) => d.classList.toggle('hit', i === b));
+  document.querySelectorAll(`.bpm[data-bpm="${click.songId}"]`).forEach(el => { el.classList.add('beat'); setTimeout(() => el.classList.remove('beat'), 90); });
+}
+function startClick(id, bpm) {
+  const ctx = audioCtx(); stopClick(true);
+  click.songId = id; click.bpm = bpm; click.beat = 0; click.next = ctx.currentTime + 0.06;
+  click.timer = setInterval(scheduler, 25); scheduler(); updateClickUI();
+}
+function stopClick(silent) { clearInterval(click.timer); click.timer = null; click.songId = null; if (!silent) updateClickUI(); }
+function toggleClick(id) {
+  if (click.songId === id) return stopClick();
+  const bpm = +(state.meta[id] || {}).bpm; if (!bpm) { toast('BPMが未設定です（曲情報から入力）'); return; }
+  startClick(id, bpm);
+}
+function setClickBpm(bpm) { click.bpm = Math.max(30, Math.min(300, bpm)); updateClickUI(); }
+function updateClickUI() {
+  const on = !!click.songId;
+  $('#clickBar').classList.toggle('on', on);
+  if (on) { const saved = +(state.meta[click.songId] || {}).bpm;
+    $('#cbTtl').innerHTML = `<b>♩${click.bpm}</b>${esc(song(click.songId)?.title || '')}${saved && saved !== click.bpm ? ` <span style="opacity:.6">(記録 ${saved})</span>` : ''}`; }
+  document.querySelectorAll('.bpm[data-bpm]').forEach(el => el.classList.toggle('on', el.dataset.bpm === click.songId));
+  const sb = $('#stBpm'); if (sb) sb.classList.toggle('on', on && sb.dataset.sb === click.songId);
+}
+$('#cbStop').onclick = () => stopClick();
+$('#cbMinus').onclick = () => setClickBpm(click.bpm - 1);
+$('#cbPlus').onclick = () => setClickBpm(click.bpm + 1);
+document.addEventListener('visibilitychange', () => { if (document.hidden && click.songId) stopClick(); });
+
 // ---------- stage ----------
 let stageIdx = 0, stageStart = null, stageTick = null, wakeLock = null;
 function openStage() {
@@ -663,7 +758,7 @@ function openStage() {
   renderStage(); stageTick = setInterval(updateTimer, 500);
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => wakeLock = w).catch(() => {});
 }
-function closeStage() { $('#stage').classList.remove('on'); clearInterval(stageTick); if (wakeLock) { wakeLock.release(); wakeLock = null; } }
+function closeStage() { stopClick(); $('#stage').classList.remove('on'); clearInterval(stageTick); if (wakeLock) { wakeLock.release(); wakeLock = null; } }
 function updateTimer() { const el = $('#stTimer'); if (el) el.textContent = stageStart ? fmt((Date.now() - stageStart) / 1000) : '0:00'; }
 function renderStage() {
   const set = cur(); const nums = numbering(set.items);
@@ -672,10 +767,12 @@ function renderStage() {
     <button id="stTimerBtn"><span class="timer" id="stTimer">0:00</span></button></div>
     <div class="list">${set.items.map((it, i) => `<div class="it ${it.kind !== 'song' ? 'blk' : ''} ${i < stageIdx ? 'done' : i === stageIdx ? 'cur' : i === stageIdx + 1 ? 'next' : ''}" data-i="${i}">
       <span class="n">${nums[it.uid] || ''}</span><div>${esc(itemTitle(it))}${it.segue ? ' →' : ''}${it.note ? `<small>${esc(it.note)}</small>` : ''}</div></div>`).join('') || '<div class="it">セトリが空です</div>'}</div>
-    <div class="ctrl"><button id="stPrev">← PREV</button><button id="stNext">NEXT →</button></div>`;
+    <div class="ctrl"><button id="stPrev">← PREV</button>${(() => { const it = set.items[stageIdx]; const b = it && it.kind === 'song' && +(state.meta[it.songId] || {}).bpm;
+      return b ? `<button id="stBpm" data-sb="${it.songId}" class="${click.songId === it.songId ? 'on' : ''}">♩${b}</button>` : ''; })()}<button id="stNext">NEXT →</button></div>`;
   updateTimer();
   $('#stClose').onclick = closeStage;
   $('#stTimerBtn').onclick = () => { stageStart = stageStart ? null : Date.now(); updateTimer(); toast(stageStart ? 'タイマー開始' : 'タイマーリセット'); };
+  const sb = $('#stBpm'); if (sb) { sb.onclick = () => { toggleClick(sb.dataset.sb); renderStage(); }; }
   $('#stPrev').onclick = () => { stageIdx = Math.max(0, stageIdx - 1); renderStage(); };
   $('#stNext').onclick = () => { stageIdx = Math.min(set.items.length - 1, stageIdx + 1); renderStage(); };
   $('#stage').querySelectorAll('.it[data-i]').forEach(el => el.onclick = () => { stageIdx = +el.dataset.i; renderStage(); });
@@ -699,6 +796,7 @@ document.addEventListener('click', e => {
   if (Date.now() < suppressUntil) { e.preventDefault(); e.stopPropagation(); return; }
   const chip = e.target.closest('[data-chip]'); if (chip) { libFilter = chip.dataset.chip; renderLib(cur()); return; }
   const add = e.target.closest('[data-addsong]'); if (add) { addSong(add.dataset.addsong, add.dataset.to); return; }
+  const bp = e.target.closest('[data-bpm]'); if (bp) { toggleClick(bp.dataset.bpm); return; }
   const info = e.target.closest('[data-info]'); if (info) { editSong(info.dataset.info); return; }
   if (e.target.closest('.handle')) return;
   const card = e.target.closest('#setlist li.card, #bench li.card'); if (card) editItem(card.dataset.uid);
