@@ -275,13 +275,15 @@ const setHalftonePalette = (() => {
   const context = canvas.getContext('2d');
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const clamp = value => Math.max(0, Math.min(1, value));
-  const inks = [
-    { light: '--sage', dark: '--sage' },
-    { light: '--wine', dark: '--over' },
-    { light: '--ink', dark: '--cream' },
+  const releaseColors = new Map(window.MMK_RELEASES.map(release => [release.id, release.color]));
+  const palettes = [
+    ['dg', 's25', 'ms'], ['mk', 'cg', 'ms'], ['s26', 'mk', 'custom'],
+    ['ms', 'cg', 's26'], ['s25', 'dg', 's26'], ['custom', 'cg', 's25'],
+    ['mk', 's26', 'dg'], ['cg', 'ms', 's25'], ['ms', 's25', 'mk'],
+    ['s26', 's25', 'cg'], ['dg', 'ms', 'mk'], ['custom', 'mk', 's26'],
   ];
   let activeId;
-  let ink = inks[0];
+  let palette = palettes[0];
 
   function drawHalftone() {
     const { width, height } = canvas.getBoundingClientRect();
@@ -291,7 +293,6 @@ const setHalftonePalette = (() => {
     canvas.height = Math.ceil(height * scale);
     context.setTransform(scale, 0, 0, scale, 0, 0);
 
-    const colors = getComputedStyle(canvas);
     const span = Math.min(width, 560);
     const pitch = 2.7;
     const step = pitch / Math.SQRT2;
@@ -313,8 +314,13 @@ const setHalftonePalette = (() => {
       }
     }
 
-    context.fillStyle = colors.getPropertyValue(scheme.matches ? ink.dark : ink.light).trim();
-    context.globalAlpha = scheme.matches ? .54 : .58;
+    // 網点全体に1本のグラデーションをかけ、隣り合う点の色も連続的に変える。
+    const gradient = context.createLinearGradient(width - span * .56, height * .85, width - span * .06, 0);
+    palette.forEach((releaseId, index) => {
+      gradient.addColorStop(index / (palette.length - 1), releaseColors.get(releaseId));
+    });
+    context.fillStyle = gradient;
+    context.globalAlpha = scheme.matches ? .94 : .85;
     context.fill(dots);
   }
 
@@ -327,7 +333,7 @@ const setHalftonePalette = (() => {
     // 既存のIDから配色を決め、再読み込みや名前変更でも同じ色を使う。
     let hash = 2166136261;
     for (const char of String(id)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-    ink = inks[(hash >>> 0) % inks.length];
+    palette = palettes[(hash >>> 0) % palettes.length];
     drawHalftone();
   };
 })();
