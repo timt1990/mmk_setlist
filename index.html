@@ -43,6 +43,25 @@ input,textarea,select{font-size:16px} /* iOSで入力時にズームしないよ
 .app{display:flex;flex-direction:column;height:100dvh;padding-top:var(--safe-t)}
 
 /* header */
+.masthead{position:relative;isolation:isolate}
+.masthead::before,.masthead::after{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+}
+.masthead::before{
+  background:
+    radial-gradient(ellipse 39% 98% at 82% 4%, var(--cream), transparent 88%),
+    radial-gradient(ellipse 52% 113% at 96% 24%, var(--sage), transparent 88%);
+  opacity:.38;
+}
+.masthead::after{
+  background:radial-gradient(circle, var(--ink) .65px, transparent 1.05px) 0 0 / 4px 4px;
+  mask-image:radial-gradient(ellipse 51% 105% at 99% 0%, #000 14%, transparent 94%);
+  opacity:.32;
+}
+@media (prefers-color-scheme: dark){
+  .masthead::before{opacity:.21}
+  .masthead::after{opacity:.36}
+}
 header{display:flex;align-items:flex-end;gap:4px;padding:12px 8px 10px 18px}
 .title-btn{flex:1;min-width:0;text-align:left;padding:2px 0}
 .title-btn .label{display:block;margin-bottom:2px}
@@ -211,16 +230,18 @@ pre.export{white-space:pre-wrap;margin:0 20px;padding:14px;border:1px solid var(
 </head>
 <body data-tab="board">
 <div class="app">
-  <header>
-    <button class="title-btn" id="setBtn" aria-label="セットリストを切り替え">
-      <span class="label">MMK SETLIST</span><span class="name" id="setName"></span>
-    </button>
-    <button class="icon-btn" id="undoBtn" aria-label="元に戻す">↶</button>
-    <button class="icon-btn" id="redoBtn" aria-label="やり直す">↷</button>
-    <button class="icon-btn" id="stageBtnTop" aria-label="ステージ表示">▶</button>
-    <button class="icon-btn" id="menuBtn" aria-label="メニュー">☰</button>
-  </header>
-  <div class="summary" id="summary"></div>
+  <div class="masthead">
+    <header>
+      <button class="title-btn" id="setBtn" aria-label="セットリストを切り替え">
+        <span class="label">MMK SETLIST</span><span class="name" id="setName"></span>
+      </button>
+      <button class="icon-btn" id="undoBtn" aria-label="元に戻す">↶</button>
+      <button class="icon-btn" id="redoBtn" aria-label="やり直す">↷</button>
+      <button class="icon-btn" id="stageBtnTop" aria-label="ステージ表示">▶</button>
+      <button class="icon-btn" id="menuBtn" aria-label="メニュー">☰</button>
+    </header>
+    <div class="summary" id="summary"></div>
+  </div>
   <main>
     <section class="pane" id="boardPane">
       <div class="sec-h"><span class="label">Setlist</span><span class="label" id="cmpLabel"></span></div>
