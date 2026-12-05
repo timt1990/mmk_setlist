@@ -270,11 +270,14 @@ pre.export{white-space:pre-wrap;margin:0 20px;padding:14px;border:1px solid var(
 <script src="songs.js"></script>
 <script>
 // 斜めの網点を大小に変え、ドットの面積で色の濃淡を作る。
-{
+const setHalftonePalette = (() => {
   const canvas = document.querySelector('.masthead-art');
   const context = canvas.getContext('2d');
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const clamp = value => Math.max(0, Math.min(1, value));
+  const colorOrders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  let activeId;
+  let colorOrder = colorOrders[0];
 
   function drawHalftone() {
     const { width, height } = canvas.getBoundingClientRect();
@@ -312,7 +315,7 @@ pre.export{white-space:pre-wrap;margin:0 20px;padding:14px;border:1px solid var(
     const palette = scheme.matches ? ['--sage', '--cream', '--faint'] : ['--cream', '--wine', '--sage'];
     const opacity = scheme.matches ? [.64, .46, .82] : [.95, .55, .84];
     dots.forEach((path, index) => {
-      context.fillStyle = colors.getPropertyValue(palette[index]).trim();
+      context.fillStyle = colors.getPropertyValue(palette[colorOrder[index]]).trim();
       context.globalAlpha = opacity[index];
       context.fill(path);
     });
@@ -320,7 +323,17 @@ pre.export{white-space:pre-wrap;margin:0 20px;padding:14px;border:1px solid var(
 
   new ResizeObserver(drawHalftone).observe(canvas);
   scheme.addEventListener('change', drawHalftone);
-}
+
+  return id => {
+    if (id === activeId) return;
+    activeId = id;
+    // 既存のIDから配色を決め、再読み込みや名前変更でも同じ色を使う。
+    let hash = 2166136261;
+    for (const char of String(id)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    colorOrder = colorOrders[(hash >>> 0) % colorOrders.length];
+    drawHalftone();
+  };
+})();
 
 'use strict';
 const KEY = 'mmk-setlist-v1';
@@ -384,6 +397,7 @@ function numbering(items) {
 let libFilter = 'all', libQuery = '';
 function render() {
   const set = cur();
+  setHalftonePalette(set.id);
   $('#setName').textContent = set.name;
   $('#undoBtn').disabled = !undoStack.length; $('#redoBtn').disabled = !redoStack.length;
   $('#tabCnt').textContent = songCount(set) ? songCount(set) : '';
