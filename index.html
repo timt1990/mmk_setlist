@@ -275,9 +275,13 @@ const setHalftonePalette = (() => {
   const context = canvas.getContext('2d');
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const clamp = value => Math.max(0, Math.min(1, value));
-  const colorOrders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  const inks = [
+    { light: '--sage', dark: '--sage' },
+    { light: '--wine', dark: '--over' },
+    { light: '--ink', dark: '--cream' },
+  ];
   let activeId;
-  let colorOrder = colorOrders[0];
+  let ink = inks[0];
 
   function drawHalftone() {
     const { width, height } = canvas.getBoundingClientRect();
@@ -291,34 +295,27 @@ const setHalftonePalette = (() => {
     const span = Math.min(width, 560);
     const pitch = 2.7;
     const step = pitch / Math.SQRT2;
-    const dots = [new Path2D(), new Path2D(), new Path2D()];
+    const dots = new Path2D();
 
     for (let row = 0, y = 0; y < height + pitch; row++, y += step) {
       for (let offset = (row % 2) * step; offset < span; offset += 2 * step) {
         const u = 1 - offset / span;
         const v = y / height;
-        const fade = clamp((u - .22) / .64) * clamp((1 - v) / .46);
-        const fold = .53 + .19 * Math.sin(v * 5.9 + .5);
-        const ridge = Math.exp(-(((u - fold) / .16) ** 2));
-        const wash = .5 + .5 * Math.sin(u * 11 - v * 4 + 1.6 * Math.sin(v * 5));
-        const coverage = fade * (.12 + .51 * ridge + .38 * wash);
-        const radius = pitch * .58 * Math.sqrt(coverage);
+        const fade = clamp((u - .26) / .61) * clamp((1 - v) / .66);
+        const crest = .82 - .18 * Math.sin(v * Math.PI * 1.15);
+        const wave = Math.exp(-(((u - crest) / .28) ** 2));
+        const radius = pitch * .63 * Math.sqrt(fade * wave);
         if (radius < .19) continue;
 
-        const layer = ridge > .53 ? 1 : wash > .47 ? 2 : 0;
         const x = width - offset;
-        dots[layer].moveTo(x + radius, y);
-        dots[layer].arc(x, y, radius, 0, 2 * Math.PI);
+        dots.moveTo(x + radius, y);
+        dots.arc(x, y, radius, 0, 2 * Math.PI);
       }
     }
 
-    const palette = scheme.matches ? ['--sage', '--cream', '--faint'] : ['--cream', '--wine', '--sage'];
-    const opacity = scheme.matches ? [.64, .46, .82] : [.95, .55, .84];
-    dots.forEach((path, index) => {
-      context.fillStyle = colors.getPropertyValue(palette[colorOrder[index]]).trim();
-      context.globalAlpha = opacity[index];
-      context.fill(path);
-    });
+    context.fillStyle = colors.getPropertyValue(scheme.matches ? ink.dark : ink.light).trim();
+    context.globalAlpha = scheme.matches ? .54 : .58;
+    context.fill(dots);
   }
 
   new ResizeObserver(drawHalftone).observe(canvas);
@@ -330,7 +327,7 @@ const setHalftonePalette = (() => {
     // 既存のIDから配色を決め、再読み込みや名前変更でも同じ色を使う。
     let hash = 2166136261;
     for (const char of String(id)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-    colorOrder = colorOrders[(hash >>> 0) % colorOrders.length];
+    ink = inks[(hash >>> 0) % inks.length];
     drawHalftone();
   };
 })();
